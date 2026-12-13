@@ -1,0 +1,1317 @@
+import logging
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.database import SessionLocal
+from app.core.security import hash_password
+from app.models import (
+    Address,
+    Category,
+    Color,
+    Coupon,
+    Inventory,
+    Product,
+    ProductImage,
+    ProductRecommendation,
+    ProductVariant,
+    Review,
+    Role,
+    Size,
+    User,
+)
+
+logger = logging.getLogger(__name__)
+
+CATEGORIES_DATA = [
+    ("Bridal Lehengas", "bridal-lehengas", "Hand-embroidered heirloom lehengas crafted for the modern Indian bride.", "/images/catalog/bridal-crimson-zardozi.jpg"),
+    ("Engagement Outfits", "engagement-outfits", "Luminous silhouettes and pastel couture tailored for ring ceremonies.", "/images/catalog/engagement-champagne.jpg"),
+    ("Reception Wear", "reception-wear", "Regal evening gowns, velvet lehengas, and statement drapes.", "/images/catalog/reception-wine-velvet.jpg"),
+    ("Mehendi Outfits", "mehendi-outfits", "Breezy botanical silhouettes in emerald, sage, and mirror-work.", "/images/catalog/mehendi-emerald-organza.jpg"),
+    ("Haldi Outfits", "haldi-outfits", "Sunlit marigold and ivory ensembles in breathable organza and silk.", "/images/catalog/haldi-saffron-sharara.jpg"),
+    ("Sangeet Outfits", "sangeet-outfits", "High-glamour sequin and zardozi couture made for dance floors.", "/images/catalog/sangeet-rosewood-sequin.jpg"),
+    ("Bridesmaid Collections", "bridesmaid-collections", "Coordinated pastel and jewel-toned drapes for the bridal squad.", "/images/catalog/bridal-rose-gold.jpg"),
+    ("Party Wear Dresses", "party-wear-dresses", "Contemporary embroidered dresses, cocktail gowns, and cape ensembles for evening soirées.", "/images/catalog/party-black-gold-cape.jpg"),
+    ("Designer Sarees", "designer-sarees", "Heritage Banarasi, Kanjeevaram, and pre-draped cocktail organza sarees.", "/images/catalog/saree-crimson-kanchipuram.jpg"),
+    ("Indo-Western Outfits", "indo-western-outfits", "Sculpted shararas, dhoti drapes, and structured jacket lehengas.", "/images/catalog/indowestern-ivory-jacket.jpg"),
+    ("Bridal Accessories", "bridal-accessories", "Embroidered potlis, bridal veils, latkans, and velvet clutches.", "/images/catalog/accessories-potlis.jpg"),
+    ("Wedding Jewellery", "wedding-jewellery", "Polki chokers, kundan matha pattis, and heirloom bridal sets.", "/images/catalog/jewellery-kundan-choker.jpg"),
+]
+
+SIZES_DATA = [
+    ("XS", "XS", 1),
+    ("S", "S", 2),
+    ("M", "M", 3),
+    ("L", "L", 4),
+    ("XL", "XL", 5),
+    ("XXL", "XXL", 6),
+    ("Free Size", "FREE", 7),
+]
+
+COLORS_DATA = [
+    ("Crimson Maroon", "#6B1D2F"),
+    ("Champagne Gold", "#D8BE94"),
+    ("Ivory Pearl", "#F5EFE6"),
+    ("Emerald Green", "#1D4D3E"),
+    ("Rosewood Blush", "#C98C8E"),
+    ("Mustard Saffron", "#D69A2D"),
+    ("Midnight Wine", "#441122"),
+    ("Royal Plum", "#522546"),
+    ("Midnight Black", "#1A1718"),
+    ("Rose Gold", "#C89D8B"),
+    ("Cobalt Sapphire", "#1E355E"),
+]
+
+PRODUCTS_DATA = [
+    # --- BRIDAL LEHENGAS (5) ---
+    {
+        "category": "bridal-lehengas",
+        "name": "Maharani Zardozi Crimson Bridal Lehenga",
+        "slug": "maharani-zardozi-crimson-bridal-lehenga",
+        "sku": "VC-BRL-001",
+        "designer_name": "Aaravya Sen Couture",
+        "occasion": "Bridal",
+        "fabric": "Pure Raw Silk",
+        "embroidery_type": "Zardozi & Dabka",
+        "short_description": "Handcrafted pure silk bridal lehenga adorned with antique gold zardozi motifs.",
+        "description": "Woven on heritage looms and embellished over 640 artisan hours with antique zardozi, dabka, and nakshi work. Paired with a sculpted sweetheart blouse and double organza bridal dupattas.",
+        "price": Decimal("145000.00"),
+        "discount_price": Decimal("129000.00"),
+        "is_featured": True,
+        "is_bestseller": True,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Crimson Maroon", "Midnight Wine"],
+        "sizes": ["S", "M", "L", "XL"],
+        "stock": 5,
+        "images": [
+            "/images/catalog/bridal-crimson-zardozi.jpg",
+            "/images/catalog/lehenga-red-velvet.jpg",
+        ],
+    },
+    {
+        "category": "bridal-lehengas",
+        "name": "Noor Ivory & Champagne Pearl Lehenga",
+        "slug": "noor-ivory-champagne-pearl-lehenga",
+        "sku": "VC-BRL-002",
+        "designer_name": "Meher & Co.",
+        "occasion": "Bridal",
+        "fabric": "Tissue Silk",
+        "embroidery_type": "Resham & Pearl",
+        "short_description": "Ethereal ivory tissue lehenga embellished with freshwater pearls and resham.",
+        "description": "Designed for daytime pheras, this radiant ivory-champagne lehenga showcases delicate tonal resham florals, cut-dana highlights, and a scalloped sheer veil.",
+        "price": Decimal("138000.00"),
+        "discount_price": Decimal("124500.00"),
+        "is_featured": True,
+        "is_bestseller": True,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Ivory Pearl", "Champagne Gold"],
+        "sizes": ["XS", "S", "M", "L"],
+        "stock": 4,
+        "images": [
+            "/images/catalog/bridal-ivory-pearl.jpg",
+            "/images/catalog/engagement-champagne.jpg",
+        ],
+    },
+    {
+        "category": "bridal-lehengas",
+        "name": "Rajkumari Rose Gold Marori Bridal Lehenga",
+        "slug": "rajkumari-rose-gold-marori-bridal-lehenga",
+        "sku": "VC-BRL-014",
+        "designer_name": "Vivaah Atelier",
+        "occasion": "Bridal",
+        "fabric": "Kanjeevaram Silk",
+        "embroidery_type": "Marori & Gota Patti",
+        "short_description": "Luminous rose-gold silk bridal lehenga framed by Rajasthani marori architectural motifs.",
+        "description": "Hand-pleated kalidar lehenga crafted in pure Kanjeevaram silk, elevated with rose-gold gota patti, sequin jaal, and an heirloom organza veil.",
+        "price": Decimal("158000.00"),
+        "discount_price": Decimal("139000.00"),
+        "is_featured": True,
+        "is_bestseller": True,
+        "is_new_arrival": False,
+        "is_trending": True,
+        "colors": ["Rose Gold", "Rosewood Blush"],
+        "sizes": ["XS", "S", "M", "L", "XL"],
+        "stock": 6,
+        "images": [
+            "/images/catalog/bridal-rose-gold.jpg",
+            "/images/catalog/sangeet-rosewood-sequin.jpg",
+        ],
+    },
+    {
+        "category": "bridal-lehengas",
+        "name": "Nizam Emerald Royal Velvet Bridal Lehenga",
+        "slug": "nizam-emerald-royal-velvet-bridal-lehenga",
+        "sku": "VC-BRL-015",
+        "designer_name": "Aaravya Sen Couture",
+        "occasion": "Bridal",
+        "fabric": "Micro Velvet",
+        "embroidery_type": "Zardozi & Dabka",
+        "short_description": "Regal emerald bridal lehenga detailed with 24-kali temple zardozi borders.",
+        "description": "Tailored for winter palace weddings, featuring deep emerald silk velvet, antique gold dabka embroidery, and dual contrasting rose-blush & emerald dupattas.",
+        "price": Decimal("165000.00"),
+        "discount_price": Decimal("149000.00"),
+        "is_featured": True,
+        "is_bestseller": False,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Emerald Green", "Crimson Maroon"],
+        "sizes": ["S", "M", "L", "XL"],
+        "stock": 4,
+        "images": [
+            "/images/catalog/bridal-emerald-velvet.jpg",
+            "/images/catalog/mehendi-emerald-organza.jpg",
+        ],
+    },
+    {
+        "category": "bridal-lehengas",
+        "name": "Aasmaan Crimson & Gold Heritage Velvet Lehenga",
+        "slug": "aasmaan-crimson-gold-heritage-banarasi-lehenga",
+        "sku": "VC-BRL-016",
+        "designer_name": "Ruhani Studio",
+        "occasion": "Bridal",
+        "fabric": "Silk Velvet",
+        "embroidery_type": "Kadwa Zari & Zardozi",
+        "short_description": "Heirloom crimson velvet bridal lehenga finished with antique gold gota borders.",
+        "description": "Hand-embroidered bridal ensemble tailored in lush silk velvet with real gold-dipped zari panels and a sheer zardozi-edged dupatta.",
+        "price": Decimal("119000.00"),
+        "discount_price": Decimal("108000.00"),
+        "is_featured": False,
+        "is_bestseller": True,
+        "is_new_arrival": False,
+        "is_trending": False,
+        "colors": ["Crimson Maroon", "Champagne Gold"],
+        "sizes": ["XS", "S", "M", "L", "XXL"],
+        "stock": 7,
+        "images": [
+            "/images/catalog/lehenga-red-velvet.jpg",
+            "/images/catalog/bridal-crimson-zardozi.jpg",
+        ],
+    },
+    # --- ENGAGEMENT OUTFITS (3) ---
+    {
+        "category": "engagement-outfits",
+        "name": "Chandni Champagne Mirrorwork Gown Lehenga",
+        "slug": "chandni-champagne-mirrorwork-gown-lehenga",
+        "sku": "VC-ENG-003",
+        "designer_name": "Vivaah Atelier",
+        "occasion": "Engagement",
+        "fabric": "Silk Georgette",
+        "embroidery_type": "Mirrorwork & Sequins",
+        "short_description": "Fluid champagne georgette lehenga with intricate hand-stitched real mirrors.",
+        "description": "Captures candlelight effortlessly during engagement soirées with hand-tacked glass mirrors, metallic kasab borders, and a draped cape dupatta.",
+        "price": Decimal("78000.00"),
+        "discount_price": Decimal("69500.00"),
+        "is_featured": True,
+        "is_bestseller": True,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Champagne Gold", "Rosewood Blush"],
+        "sizes": ["XS", "S", "M", "L", "XL"],
+        "stock": 7,
+        "images": [
+            "/images/catalog/engagement-champagne.jpg",
+            "/images/catalog/bridal-ivory-pearl.jpg",
+        ],
+    },
+    {
+        "category": "engagement-outfits",
+        "name": "Nazakat Rosewood Organza Engagement Lehenga",
+        "slug": "nazakat-rosewood-organza-ruffled-gown",
+        "sku": "VC-ENG-017",
+        "designer_name": "Meher & Co.",
+        "occasion": "Engagement",
+        "fabric": "Silk Organza",
+        "embroidery_type": "Cut-Dana & Pearl",
+        "short_description": "Shimmering blush rosewood engagement lehenga with sculpted off-shoulder choli.",
+        "description": "Tailored for ring ceremonies with cascading silk-organza panels, hand-beaded floral vines, and sheer embroidered dupatta.",
+        "price": Decimal("64000.00"),
+        "discount_price": Decimal("57500.00"),
+        "is_featured": False,
+        "is_bestseller": False,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Rosewood Blush", "Ivory Pearl"],
+        "sizes": ["XS", "S", "M", "L"],
+        "stock": 8,
+        "images": [
+            "/images/catalog/sangeet-rosewood-sequin.jpg",
+            "/images/catalog/bridal-rose-gold.jpg",
+        ],
+    },
+    {
+        "category": "engagement-outfits",
+        "name": "Feroza Midnight Blue & Saffron Mirrorwork Lehenga",
+        "slug": "feroza-sapphire-silver-crystal-lehenga",
+        "sku": "VC-ENG-018",
+        "designer_name": "Vivaah Atelier",
+        "occasion": "Engagement",
+        "fabric": "Raw Silk",
+        "embroidery_type": "Mirrorwork & Zari",
+        "short_description": "Midnight sapphire engagement lehenga paired with saffron mirrorwork choli and potli.",
+        "description": "Designed for twilight engagement celebrations with intricate metallic booti work, zari borders, and matching hand-embroidered potli.",
+        "price": Decimal("86000.00"),
+        "discount_price": Decimal("79000.00"),
+        "is_featured": False,
+        "is_bestseller": True,
+        "is_new_arrival": False,
+        "is_trending": False,
+        "colors": ["Cobalt Sapphire", "Mustard Saffron"],
+        "sizes": ["S", "M", "L", "XL"],
+        "stock": 5,
+        "images": [
+            "/images/catalog/lehenga-navy-saffron.png",
+            "/images/catalog/engagement-champagne.jpg",
+        ],
+    },
+    # --- RECEPTION WEAR (4) ---
+    {
+        "category": "reception-wear",
+        "name": "Begum Midnight Wine Velvet Lehenga",
+        "slug": "begum-midnight-wine-velvet-lehenga",
+        "sku": "VC-REC-004",
+        "designer_name": "Aaravya Sen Couture",
+        "occasion": "Reception",
+        "fabric": "Micro Velvet",
+        "embroidery_type": "Aari & Zardozi",
+        "short_description": "Sumptuous deep wine velvet ensemble with metallic gold architectural borders.",
+        "description": "Tailored in plush silk-blend micro velvet for grand evening receptions. Features a structured corset choli and rich antique gold zardozi hemline.",
+        "price": Decimal("115000.00"),
+        "discount_price": Decimal("104000.00"),
+        "is_featured": True,
+        "is_bestseller": False,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Midnight Wine", "Royal Plum"],
+        "sizes": ["S", "M", "L", "XL"],
+        "stock": 2,
+        "images": [
+            "/images/catalog/reception-wine-velvet.jpg",
+            "/images/catalog/bridal-crimson-zardozi.jpg",
+        ],
+    },
+    {
+        "category": "reception-wear",
+        "name": "Sultana Midnight Black & Gold Zari Reception Cape Gown",
+        "slug": "sultana-midnight-black-gold-zari-reception-gown",
+        "sku": "VC-REC-019",
+        "designer_name": "Vivaah Atelier",
+        "occasion": "Reception",
+        "fabric": "Silk Velvet & Tulle",
+        "embroidery_type": "Zardozi & Sequins",
+        "short_description": "Dramatic floor-sweeping black & gold reception gown with embroidered sheer cape.",
+        "description": "Built for grand reception entrances, featuring hand-embroidered gold floral tendrils cascading down a sculpted silhouette with trailing tulle cape.",
+        "price": Decimal("92000.00"),
+        "discount_price": Decimal("84500.00"),
+        "is_featured": True,
+        "is_bestseller": True,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Midnight Black", "Champagne Gold"],
+        "sizes": ["XS", "S", "M", "L"],
+        "stock": 6,
+        "images": [
+            "/images/catalog/party-black-gold-cape.jpg",
+            "/images/catalog/reception-wine-velvet.jpg",
+        ],
+    },
+    {
+        "category": "reception-wear",
+        "name": "Ira Ivory & Pearl Sculpted Reception Lehenga",
+        "slug": "ira-rose-gold-metallic-pleated-reception-ensemble",
+        "sku": "VC-REC-020",
+        "designer_name": "Meher & Co.",
+        "occasion": "Reception",
+        "fabric": "Tissue Silk",
+        "embroidery_type": "Cut-Dana & Pearl",
+        "short_description": "Radiant ivory-gold tissue lehenga with tonal floral zardozi for ballroom receptions.",
+        "description": "Effortlessly catches spotlight photography at modern reception ballrooms with shimmering tissue silk and pearl-edged veil.",
+        "price": Decimal("74000.00"),
+        "discount_price": Decimal("68000.00"),
+        "is_featured": False,
+        "is_bestseller": False,
+        "is_new_arrival": True,
+        "is_trending": False,
+        "colors": ["Ivory Pearl", "Champagne Gold"],
+        "sizes": ["XS", "S", "M", "L", "XL"],
+        "stock": 7,
+        "images": [
+            "/images/catalog/bridal-ivory-pearl.jpg",
+            "/images/catalog/engagement-champagne.jpg",
+        ],
+    },
+    {
+        "category": "reception-wear",
+        "name": "Zahara Royal Plum Evening Reception Gown",
+        "slug": "zahara-royal-plum-embellished-trail-gown",
+        "sku": "VC-REC-021",
+        "designer_name": "Aaravya Sen Couture",
+        "occasion": "Reception",
+        "fabric": "Crepe Silk",
+        "embroidery_type": "Beadwork & Drape",
+        "short_description": "Sculpted off-shoulder plum evening gown tailored for grand cocktail receptions.",
+        "description": "Tailored with an architectural off-shoulder neckline, built-in boning, and fluid evening drape for reception entrances.",
+        "price": Decimal("88000.00"),
+        "discount_price": None,
+        "is_featured": False,
+        "is_bestseller": True,
+        "is_new_arrival": False,
+        "is_trending": True,
+        "colors": ["Royal Plum", "Midnight Wine"],
+        "sizes": ["S", "M", "L"],
+        "stock": 5,
+        "images": [
+            "/images/catalog/party-plum-gown.jpg",
+            "/images/catalog/reception-wine-velvet.jpg",
+        ],
+    },
+    # --- MEHENDI OUTFITS (3) ---
+    {
+        "category": "mehendi-outfits",
+        "name": "Bagh Emerald Organza Floral Lehenga",
+        "slug": "bagh-emerald-organza-floral-lehenga",
+        "sku": "VC-MEH-005",
+        "designer_name": "Ruhani Studio",
+        "occasion": "Mehendi",
+        "fabric": "Pure Organza",
+        "embroidery_type": "Gota Patti & Resham",
+        "short_description": "Featherlight emerald organza lehenga accented with botanical gota patti.",
+        "description": "Crafted for effortless movement during afternoon mehendi festivities. Finished with hand-embroidered botanical blooms and a scalloped organza dupatta.",
+        "price": Decimal("54000.00"),
+        "discount_price": Decimal("48500.00"),
+        "is_featured": True,
+        "is_bestseller": True,
+        "is_new_arrival": True,
+        "is_trending": False,
+        "colors": ["Emerald Green", "Champagne Gold"],
+        "sizes": ["XS", "S", "M", "L", "XL"],
+        "stock": 9,
+        "images": [
+            "/images/catalog/mehendi-emerald-organza.jpg",
+            "/images/catalog/bridal-emerald-velvet.jpg",
+        ],
+    },
+    {
+        "category": "mehendi-outfits",
+        "name": "Haseena Mint Pastel Embroidered Sharara Set",
+        "slug": "haseena-emerald-mirrorwork-bustier-palazzo-set",
+        "sku": "VC-MEH-022",
+        "designer_name": "Vivaah Atelier",
+        "occasion": "Mehendi",
+        "fabric": "Chanderi & Organza",
+        "embroidery_type": "Threadwork & Gota Patti",
+        "short_description": "Breezy mint embroidered straight kurta paired with flared sharara and net dupatta.",
+        "description": "Practical yet radiant for henna application—sleeveless chikankari-inspired embroidery and lightweight ruffled sharara keep the bride comfortable all afternoon.",
+        "price": Decimal("39000.00"),
+        "discount_price": Decimal("34900.00"),
+        "is_featured": False,
+        "is_bestseller": False,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Emerald Green", "Ivory Pearl"],
+        "sizes": ["XS", "S", "M", "L", "XL"],
+        "stock": 10,
+        "images": [
+            "/images/catalog/indowestern-mint-sharara.jpg",
+            "/images/catalog/mehendi-emerald-organza.jpg",
+        ],
+    },
+    {
+        "category": "mehendi-outfits",
+        "name": "Vana Emerald Velvet Temple Border Lehenga",
+        "slug": "vana-botanical-resham-tiered-anarkali",
+        "sku": "VC-MEH-023",
+        "designer_name": "Ruhani Studio",
+        "occasion": "Mehendi",
+        "fabric": "Silk Velvet & Organza",
+        "embroidery_type": "Resham & Gota Patti",
+        "short_description": "Deep emerald lehenga embroidered with antique gold motifs and blush dupatta.",
+        "description": "Paired with a scalloped organza dupatta and hand-tied gota waist details for sun-drenched outdoor mehendi lawns.",
+        "price": Decimal("42000.00"),
+        "discount_price": Decimal("37500.00"),
+        "is_featured": False,
+        "is_bestseller": True,
+        "is_new_arrival": False,
+        "is_trending": False,
+        "colors": ["Emerald Green", "Rosewood Blush"],
+        "sizes": ["S", "M", "L", "XL", "XXL"],
+        "stock": 8,
+        "images": [
+            "/images/catalog/bridal-emerald-velvet.jpg",
+            "/images/catalog/mehendi-emerald-organza.jpg",
+        ],
+    },
+    # --- HALDI OUTFITS (3) ---
+    {
+        "category": "haldi-outfits",
+        "name": "Kesar Saffron Chanderi Sharara Set",
+        "slug": "kesar-saffron-chanderi-sharara-set",
+        "sku": "VC-HAL-006",
+        "designer_name": "Ruhani Studio",
+        "occasion": "Haldi",
+        "fabric": "Chanderi Silk",
+        "embroidery_type": "Gota Patti & Mirrorwork",
+        "short_description": "Luminous saffron yellow Chanderi kurta paired with flared gota-bordered sharara.",
+        "description": "Breathable handloom Chanderi spun in radiant mustard saffron, detailed with silver-gold gota jaal and scalloped organza dupatta.",
+        "price": Decimal("32000.00"),
+        "discount_price": Decimal("28900.00"),
+        "is_featured": False,
+        "is_bestseller": True,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Mustard Saffron", "Ivory Pearl"],
+        "sizes": ["XS", "S", "M", "L", "XL", "XXL"],
+        "stock": 12,
+        "images": [
+            "/images/catalog/haldi-saffron-sharara.jpg",
+            "/images/catalog/lehenga-navy-saffron.png",
+        ],
+    },
+    {
+        "category": "haldi-outfits",
+        "name": "Surajmukhi Cinnamon & Gold Mirrorwork Sharara",
+        "slug": "surajmukhi-marigold-printed-organza-lehenga",
+        "sku": "VC-HAL-024",
+        "designer_name": "Meher & Co.",
+        "occasion": "Haldi",
+        "fabric": "Pure Georgette",
+        "embroidery_type": "Mirrorwork & Threadwork",
+        "short_description": "Warm cinnamon-gold mirrorwork kurti paired with tiered ruffled sharara.",
+        "description": "Lightweight effortless haldi ensemble featuring delicate glass mirrors, scalloped lace borders, and airy georgette drape.",
+        "price": Decimal("36000.00"),
+        "discount_price": Decimal("31900.00"),
+        "is_featured": False,
+        "is_bestseller": False,
+        "is_new_arrival": True,
+        "is_trending": False,
+        "colors": ["Mustard Saffron", "Champagne Gold"],
+        "sizes": ["XS", "S", "M", "L"],
+        "stock": 9,
+        "images": [
+            "/images/catalog/sangeet-cinnamon-sharara.jpg",
+            "/images/catalog/haldi-saffron-sharara.jpg",
+        ],
+    },
+    {
+        "category": "haldi-outfits",
+        "name": "Genda Saffron & Indigo Mirrorwork Lehenga",
+        "slug": "genda-ivory-saffron-bandhani-cape-coord",
+        "sku": "VC-HAL-025",
+        "designer_name": "Ruhani Studio",
+        "occasion": "Haldi",
+        "fabric": "Georgette & Silk",
+        "embroidery_type": "Mirrorwork & Zari",
+        "short_description": "Festive mustard-saffron mirrorwork choli paired with gold-printed lehenga and potli.",
+        "description": "Designed for lively morning rituals with artisanal mirrorwork choli, gota trimmings, and coordinated potli pouch.",
+        "price": Decimal("29500.00"),
+        "discount_price": Decimal("26500.00"),
+        "is_featured": False,
+        "is_bestseller": True,
+        "is_new_arrival": False,
+        "is_trending": True,
+        "colors": ["Mustard Saffron", "Cobalt Sapphire"],
+        "sizes": ["XS", "S", "M", "L", "XL"],
+        "stock": 11,
+        "images": [
+            "/images/catalog/lehenga-navy-saffron.png",
+            "/images/catalog/haldi-saffron-sharara.jpg",
+        ],
+    },
+    # --- SANGEET OUTFITS (4) ---
+    {
+        "category": "sangeet-outfits",
+        "name": "Sitara Rosewood Sequin Draped Lehenga",
+        "slug": "sitara-rosewood-sequin-draped-lehenga",
+        "sku": "VC-SAN-007",
+        "designer_name": "Vivaah Atelier",
+        "occasion": "Sangeet",
+        "fabric": "Net & Silk",
+        "embroidery_type": "Sequins & Cut-Dana",
+        "short_description": "Shimmering rosewood blush lehenga engineered for sangeet choreography.",
+        "description": "Lightweight twirl-ready silhouette hand-beaded with micro sequins and glass cut-dana in chevron waves, paired with an off-shoulder choli blouse.",
+        "price": Decimal("68000.00"),
+        "discount_price": Decimal("61000.00"),
+        "is_featured": True,
+        "is_bestseller": True,
+        "is_new_arrival": False,
+        "is_trending": True,
+        "colors": ["Rosewood Blush", "Royal Plum"],
+        "sizes": ["XS", "S", "M", "L"],
+        "stock": 6,
+        "images": [
+            "/images/catalog/sangeet-rosewood-sequin.jpg",
+            "/images/catalog/bridal-rose-gold.jpg",
+        ],
+    },
+    {
+        "category": "sangeet-outfits",
+        "name": "Noorani Midnight Black & Gold Cape Sangeet Ensemble",
+        "slug": "noorani-midnight-black-mirrorwork-sangeet-lehenga",
+        "sku": "VC-SAN-026",
+        "designer_name": "Vivaah Atelier",
+        "occasion": "Sangeet",
+        "fabric": "Silk Georgette",
+        "embroidery_type": "Zardozi & Sequins",
+        "short_description": "High-octane black and gold embroidered gown with sheer cape for sangeet stage lights.",
+        "description": "Featuring 360-degree hand-beaded antique gold filigree, featherweight tulle cape, and sculpted waist belt.",
+        "price": Decimal("72000.00"),
+        "discount_price": Decimal("64900.00"),
+        "is_featured": True,
+        "is_bestseller": True,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Midnight Black", "Champagne Gold"],
+        "sizes": ["XS", "S", "M", "L", "XL"],
+        "stock": 7,
+        "images": [
+            "/images/catalog/party-black-gold-cape.jpg",
+            "/images/catalog/reception-wine-velvet.jpg",
+        ],
+    },
+    {
+        "category": "sangeet-outfits",
+        "name": "Roshni Champagne Mirrorwork Sangeet Lehenga",
+        "slug": "roshni-champagne-chevron-shimmer-lehenga",
+        "sku": "VC-SAN-027",
+        "designer_name": "Meher & Co.",
+        "occasion": "Sangeet",
+        "fabric": "Sequin Tulle",
+        "embroidery_type": "Mirrorwork & Beadwork",
+        "short_description": "Champagne gold mirrorwork lehenga with sheer beaded cape sleeves.",
+        "description": "A dazzling sangeet showstopper crafted in liquid-shine georgette with hand-tacked mirrors and effortless dance movement.",
+        "price": Decimal("64500.00"),
+        "discount_price": Decimal("58500.00"),
+        "is_featured": False,
+        "is_bestseller": False,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Champagne Gold", "Rose Gold"],
+        "sizes": ["XS", "S", "M", "L"],
+        "stock": 8,
+        "images": [
+            "/images/catalog/engagement-champagne.jpg",
+            "/images/catalog/sangeet-rosewood-sequin.jpg",
+        ],
+    },
+    {
+        "category": "sangeet-outfits",
+        "name": "Mehfil Cinnamon Mirrorwork Sharara Set",
+        "slug": "mehfil-sapphire-draped-pre-stitched-lehenga-saree",
+        "sku": "VC-SAN-028",
+        "designer_name": "Aaravya Sen Couture",
+        "occasion": "Sangeet",
+        "fabric": "Georgette & Silk",
+        "embroidery_type": "Mirrorwork & Sequins",
+        "short_description": "Twirl-ready cinnamon tiered sharara with mirror-embroidered sleeveless kurti.",
+        "description": "Combines the drama of a flared lehenga skirt with the lightness of a festive sharara for high-energy sangeet performances.",
+        "price": Decimal("56000.00"),
+        "discount_price": Decimal("49500.00"),
+        "is_featured": False,
+        "is_bestseller": True,
+        "is_new_arrival": True,
+        "is_trending": False,
+        "colors": ["Champagne Gold", "Midnight Wine"],
+        "sizes": ["XS", "S", "M", "L", "XL"],
+        "stock": 6,
+        "images": [
+            "/images/catalog/sangeet-cinnamon-sharara.jpg",
+            "/images/catalog/indowestern-mint-sharara.jpg",
+        ],
+    },
+    # --- BRIDESMAID COLLECTIONS (3) ---
+    {
+        "category": "bridesmaid-collections",
+        "name": "Gulab Pastel Blush Bridesmaid Lehenga",
+        "slug": "gulab-pastel-blush-ruffled-lehenga-set",
+        "sku": "VC-BM-008",
+        "designer_name": "Meher & Co.",
+        "occasion": "Bridesmaid",
+        "fabric": "Silk Organza",
+        "embroidery_type": "Threadwork & Sequins",
+        "short_description": "Graceful rosewood pastel lehenga designed for the bride's inner circle.",
+        "description": "Soft layered silk lehenga with delicate embroidered dupatta and sculpted choli for effortless bridesmaid elegance.",
+        "price": Decimal("38000.00"),
+        "discount_price": Decimal("34200.00"),
+        "is_featured": False,
+        "is_bestseller": True,
+        "is_new_arrival": True,
+        "is_trending": False,
+        "colors": ["Rosewood Blush", "Champagne Gold"],
+        "sizes": ["XS", "S", "M", "L", "XL"],
+        "stock": 10,
+        "images": [
+            "/images/catalog/bridal-rose-gold.jpg",
+            "/images/catalog/sangeet-rosewood-sequin.jpg",
+        ],
+    },
+    {
+        "category": "bridesmaid-collections",
+        "name": "Saheli Mint Pastel Chikankari Sharara Set",
+        "slug": "saheli-rose-gold-satin-draped-lehenga",
+        "sku": "VC-BM-029",
+        "designer_name": "Vivaah Atelier",
+        "occasion": "Bridesmaid",
+        "fabric": "Georgette & Silk",
+        "embroidery_type": "Resham & Gota Patti",
+        "short_description": "Coordinated pastel mint sharara suit with pearl-tassel hem and bordered dupatta.",
+        "description": "Fluid pastel drape crafted for sisters and best friends of the bride—easy to style from mehendi to pheras.",
+        "price": Decimal("34000.00"),
+        "discount_price": Decimal("29900.00"),
+        "is_featured": False,
+        "is_bestseller": False,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Ivory Pearl", "Emerald Green"],
+        "sizes": ["XS", "S", "M", "L", "XL"],
+        "stock": 14,
+        "images": [
+            "/images/catalog/indowestern-mint-sharara.jpg",
+            "/images/catalog/mehendi-emerald-organza.jpg",
+        ],
+    },
+    {
+        "category": "bridesmaid-collections",
+        "name": "Taara Emerald Organza Bridesmaid Lehenga",
+        "slug": "taara-emerald-silk-skirt-crop-choli",
+        "sku": "VC-BM-030",
+        "designer_name": "Ruhani Studio",
+        "occasion": "Bridesmaid",
+        "fabric": "Pure Organza",
+        "embroidery_type": "Gota Patti & Resham",
+        "short_description": "Jewel-toned emerald organza bridesmaid lehenga with scalloped floral border.",
+        "description": "Featherlight organza lehenga with antique gold botanical embroidery for effortless bridesmaid duties.",
+        "price": Decimal("31500.00"),
+        "discount_price": Decimal("27900.00"),
+        "is_featured": False,
+        "is_bestseller": True,
+        "is_new_arrival": False,
+        "is_trending": False,
+        "colors": ["Emerald Green", "Royal Plum"],
+        "sizes": ["XS", "S", "M", "L", "XL", "XXL"],
+        "stock": 11,
+        "images": [
+            "/images/catalog/mehendi-emerald-organza.jpg",
+            "/images/catalog/bridal-emerald-velvet.jpg",
+        ],
+    },
+    # --- PARTY WEAR DRESSES (5) ---
+    {
+        "category": "party-wear-dresses",
+        "name": "Zoya Royal Plum Off-Shoulder Evening Gown",
+        "slug": "zoya-embroidered-cape-evening-gown",
+        "sku": "VC-PRT-009",
+        "designer_name": "Vivaah Atelier",
+        "occasion": "Cocktail",
+        "fabric": "Crepe Silk",
+        "embroidery_type": "Sculpted Drape",
+        "short_description": "Sculpted royal plum off-shoulder evening gown tailored for cocktail nights.",
+        "description": "Contemporary couture silhouette crafted in structured crepe silk with clean off-shoulder neckline for cocktail parties and reception afterparties.",
+        "price": Decimal("44000.00"),
+        "discount_price": Decimal("39500.00"),
+        "is_featured": True,
+        "is_bestseller": True,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Royal Plum", "Midnight Wine"],
+        "sizes": ["XS", "S", "M", "L"],
+        "stock": 8,
+        "images": [
+            "/images/catalog/party-plum-gown.jpg",
+            "/images/catalog/party-black-gold-cape.jpg",
+        ],
+    },
+    {
+        "category": "party-wear-dresses",
+        "name": "Aanya Midnight Black & Gold Embroidered Cape Gown",
+        "slug": "aanya-midnight-black-sequin-cocktail-gown",
+        "sku": "VC-PRT-031",
+        "designer_name": "Vivaah Atelier",
+        "occasion": "Cocktail",
+        "fabric": "Georgette & Tulle",
+        "embroidery_type": "Zardozi & Sequins",
+        "short_description": "Opulent black cocktail gown encrusted with antique gold sequins and sheer cape.",
+        "description": "Designed for bachelorette nights, cocktail receptions, and black-tie wedding afterparties with a fitted sequined bodice and floor-length embroidered cape.",
+        "price": Decimal("48000.00"),
+        "discount_price": Decimal("42900.00"),
+        "is_featured": True,
+        "is_bestseller": True,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Midnight Black", "Champagne Gold"],
+        "sizes": ["XS", "S", "M", "L", "XL"],
+        "stock": 9,
+        "images": [
+            "/images/catalog/party-black-gold-cape.jpg",
+            "/images/catalog/party-champagne-satin.jpg",
+        ],
+    },
+    {
+        "category": "party-wear-dresses",
+        "name": "Sana Champagne Draped Satin Cocktail Dress",
+        "slug": "sana-champagne-draped-satin-party-dress",
+        "sku": "VC-PRT-032",
+        "designer_name": "Meher & Co.",
+        "occasion": "Cocktail",
+        "fabric": "Liquid Silk Satin",
+        "embroidery_type": "Crystal Straps & Drape",
+        "short_description": "Bias-cut champagne satin evening dress with crystal-embellished halter straps.",
+        "description": "Effortlessly hugs the silhouette in heavyweight silk satin, finished with an asymmetrical draped slit and crystal halter straps.",
+        "price": Decimal("35000.00"),
+        "discount_price": Decimal("31500.00"),
+        "is_featured": False,
+        "is_bestseller": True,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Champagne Gold", "Rose Gold"],
+        "sizes": ["XS", "S", "M", "L"],
+        "stock": 10,
+        "images": [
+            "/images/catalog/party-champagne-satin.jpg",
+            "/images/catalog/engagement-champagne.jpg",
+        ],
+    },
+    {
+        "category": "party-wear-dresses",
+        "name": "Diya Wine Velvet Corset Party Ensemble",
+        "slug": "diya-wine-velvet-corset-midi-party-dress",
+        "sku": "VC-PRT-033",
+        "designer_name": "Aaravya Sen Couture",
+        "occasion": "Cocktail",
+        "fabric": "Silk Velvet",
+        "embroidery_type": "Zardozi & Pearl",
+        "short_description": "Rich wine velvet corset party outfit accented with antique gold zardozi.",
+        "description": "Tailored velvet corset bodice paired with a fluid embroidered flare—an ideal statement look for winter cocktail dinners.",
+        "price": Decimal("38500.00"),
+        "discount_price": Decimal("34000.00"),
+        "is_featured": False,
+        "is_bestseller": False,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Midnight Wine", "Crimson Maroon"],
+        "sizes": ["XS", "S", "M", "L", "XL"],
+        "stock": 7,
+        "images": [
+            "/images/catalog/reception-wine-velvet.jpg",
+            "/images/catalog/party-plum-gown.jpg",
+        ],
+    },
+    {
+        "category": "party-wear-dresses",
+        "name": "Kiara Crimson Flared Silk Evening Gown",
+        "slug": "kiara-sapphire-asymmetric-crystal-cocktail-dress",
+        "sku": "VC-PRT-034",
+        "designer_name": "Vivaah Atelier",
+        "occasion": "Cocktail",
+        "fabric": "Silk Taffeta",
+        "embroidery_type": "Couture Pleating",
+        "short_description": "Voluminous crimson silk taffeta cocktail gown built for grand evening entrances.",
+        "description": "Statement party-wear gown crafted in crisp silk taffeta with box-pleated full-circle skirt for reception afterparties.",
+        "price": Decimal("41000.00"),
+        "discount_price": Decimal("36900.00"),
+        "is_featured": False,
+        "is_bestseller": True,
+        "is_new_arrival": True,
+        "is_trending": False,
+        "colors": ["Crimson Maroon", "Midnight Wine"],
+        "sizes": ["XS", "S", "M", "L"],
+        "stock": 8,
+        "images": [
+            "/images/catalog/party-crimson-gown.jpg",
+            "/images/catalog/party-champagne-satin.jpg",
+        ],
+    },
+    # --- DESIGNER SAREES (3) ---
+    {
+        "category": "designer-sarees",
+        "name": "Kashi Crimson Bridal Kanjeevaram Silk Saree",
+        "slug": "kashi-banarasi-katan-silk-bridal-saree",
+        "sku": "VC-SAR-010",
+        "designer_name": "Aaravya Sen Couture",
+        "occasion": "Wedding Guest",
+        "fabric": "Kanjeevaram Silk",
+        "embroidery_type": "Kadwa Zari Weave",
+        "short_description": "Handwoven crimson & magenta silk saree enriched with real gold zari borders.",
+        "description": "Crafted by master weavers using pure mulberry silk and traditional temple borders, accompanied by a hand-embroidered silk blouse.",
+        "price": Decimal("62000.00"),
+        "discount_price": Decimal("56000.00"),
+        "is_featured": True,
+        "is_bestseller": True,
+        "is_new_arrival": False,
+        "is_trending": True,
+        "colors": ["Crimson Maroon", "Champagne Gold"],
+        "sizes": ["Free Size"],
+        "stock": 6,
+        "images": [
+            "/images/catalog/saree-crimson-kanchipuram.jpg",
+            "/images/catalog/saree-red-zari.jpg",
+        ],
+    },
+    {
+        "category": "designer-sarees",
+        "name": "Nisha Midnight Black & Gold Zari Party Saree",
+        "slug": "nisha-pre-draped-champagne-sequin-party-saree",
+        "sku": "VC-SAR-035",
+        "designer_name": "Vivaah Atelier",
+        "occasion": "Cocktail",
+        "fabric": "Chanderi & Zari",
+        "embroidery_type": "Antique Gold Zari",
+        "short_description": "Sleek midnight black silk saree paired with woven antique gold pallu and velvet blouse.",
+        "description": "Sophisticated evening party saree featuring handwoven antique metallic motifs and rich black velvet elbow-sleeve blouse.",
+        "price": Decimal("49500.00"),
+        "discount_price": Decimal("44500.00"),
+        "is_featured": False,
+        "is_bestseller": True,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Midnight Black", "Champagne Gold"],
+        "sizes": ["XS", "S", "M", "L", "Free Size"],
+        "stock": 9,
+        "images": [
+            "/images/catalog/saree-black-gold.jpg",
+            "/images/catalog/saree-plum-banarasi.jpg",
+        ],
+    },
+    {
+        "category": "designer-sarees",
+        "name": "Chitralekha Royal Plum & Gold Banarasi Saree",
+        "slug": "chitralekha-ivory-organza-pearl-scalloped-saree",
+        "sku": "VC-SAR-036",
+        "designer_name": "Meher & Co.",
+        "occasion": "Wedding Guest",
+        "fabric": "Banarasi Katan Silk",
+        "embroidery_type": "Zari & Velvet Blouse",
+        "short_description": "Deep plum Banarasi silk saree framed with wide floral gold zari borders.",
+        "description": "Timeless heirloom weave paired with a plush black velvet blouse for winter weddings and festive receptions.",
+        "price": Decimal("45000.00"),
+        "discount_price": Decimal("39900.00"),
+        "is_featured": False,
+        "is_bestseller": False,
+        "is_new_arrival": True,
+        "is_trending": False,
+        "colors": ["Royal Plum", "Champagne Gold"],
+        "sizes": ["Free Size"],
+        "stock": 7,
+        "images": [
+            "/images/catalog/saree-plum-banarasi.jpg",
+            "/images/catalog/saree-black-gold.jpg",
+        ],
+    },
+    # --- INDO-WESTERN OUTFITS (3) ---
+    {
+        "category": "indo-western-outfits",
+        "name": "Tara Ivory Jacket & Draped Dhoti Ensemble",
+        "slug": "tara-ivory-jacket-draped-dhoti-ensemble",
+        "sku": "VC-IND-011",
+        "designer_name": "Meher & Co.",
+        "occasion": "Sangeet",
+        "fabric": "Raw Silk & Satin",
+        "embroidery_type": "Threadwork & Pearl",
+        "short_description": "Tailored ivory longline jacket layered over a fluid pre-draped satin dhoti skirt.",
+        "description": "Modern Indo-Western silhouette combining structured tailoring with effortless Indian draping, finished with pearl-encrusted lapels.",
+        "price": Decimal("49000.00"),
+        "discount_price": Decimal("43900.00"),
+        "is_featured": True,
+        "is_bestseller": False,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Ivory Pearl", "Champagne Gold"],
+        "sizes": ["S", "M", "L", "XL"],
+        "stock": 5,
+        "images": [
+            "/images/catalog/indowestern-ivory-jacket.jpg",
+            "/images/catalog/engagement-champagne.jpg",
+        ],
+    },
+    {
+        "category": "indo-western-outfits",
+        "name": "Maya Mint Embroidered Palazzo & Cape Sharara",
+        "slug": "maya-emerald-belted-cape-sharara-set",
+        "sku": "VC-IND-037",
+        "designer_name": "Vivaah Atelier",
+        "occasion": "Cocktail",
+        "fabric": "Silk Georgette",
+        "embroidery_type": "Resham & Gota",
+        "short_description": "Contemporary pastel mint kurta layered over ruffled sharara pants.",
+        "description": "High-impact fusion festive outfit featuring intricate pearl-tassel hemlines and sheer dotted organza dupatta.",
+        "price": Decimal("52000.00"),
+        "discount_price": Decimal("46500.00"),
+        "is_featured": True,
+        "is_bestseller": True,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Emerald Green", "Ivory Pearl"],
+        "sizes": ["XS", "S", "M", "L", "XL"],
+        "stock": 8,
+        "images": [
+            "/images/catalog/indowestern-mint-sharara.jpg",
+            "/images/catalog/indowestern-ivory-jacket.jpg",
+        ],
+    },
+    {
+        "category": "indo-western-outfits",
+        "name": "Rhea Cinnamon Mirrorwork Fusion Sharara Set",
+        "slug": "rhea-wine-asymmetric-blazer-pleated-skirt",
+        "sku": "VC-IND-038",
+        "designer_name": "Aaravya Sen Couture",
+        "occasion": "Cocktail",
+        "fabric": "Georgette & Silk",
+        "embroidery_type": "Mirrorwork & Sequins",
+        "short_description": "Sculpted cinnamon-bronze halter kurti paired with tiered mirrorwork sharara.",
+        "description": "Blends modern sleeveless halter tailoring with traditional Indian mirrorwork for cocktail receptions and pre-wedding dinners.",
+        "price": Decimal("58000.00"),
+        "discount_price": Decimal("52000.00"),
+        "is_featured": False,
+        "is_bestseller": False,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Champagne Gold", "Rose Gold"],
+        "sizes": ["XS", "S", "M", "L"],
+        "stock": 6,
+        "images": [
+            "/images/catalog/sangeet-cinnamon-sharara.jpg",
+            "/images/catalog/indowestern-ivory-jacket.jpg",
+        ],
+    },
+    # --- BRIDAL ACCESSORIES (2) ---
+    {
+        "category": "bridal-accessories",
+        "name": "Suhagan Zardozi Silk Bridal Potli & Clutch Set",
+        "slug": "suhagan-zardozi-silk-bridal-potli-veil-set",
+        "sku": "VC-ACC-012",
+        "designer_name": "Vivaah Atelier",
+        "occasion": "Bridal",
+        "fabric": "Raw Silk & Velvet",
+        "embroidery_type": "Zardozi & Mirrorwork",
+        "short_description": "Hand-embroidered silk bridal potli and artisanal clutch collection.",
+        "description": "Complete your bridal trousseau with heirloom hand-embroidered silk potlis and mirror-tacked festive clutches.",
+        "price": Decimal("14500.00"),
+        "discount_price": Decimal("12800.00"),
+        "is_featured": False,
+        "is_bestseller": True,
+        "is_new_arrival": True,
+        "is_trending": False,
+        "colors": ["Crimson Maroon", "Champagne Gold"],
+        "sizes": ["Free Size"],
+        "stock": 2,
+        "images": [
+            "/images/catalog/accessories-potlis.jpg",
+        ],
+    },
+    {
+        "category": "bridal-accessories",
+        "name": "Noorani Artisanal Mirrorwork Potli Pouch",
+        "slug": "noorani-velvet-pearl-embroidered-evening-clutch",
+        "sku": "VC-ACC-039",
+        "designer_name": "Vivaah Atelier",
+        "occasion": "Cocktail",
+        "fabric": "Silk & Zari",
+        "embroidery_type": "Mirrorwork & Tassels",
+        "short_description": "Handcrafted saffron-and-indigo embroidered potli pouch with braided sling.",
+        "description": "Crafted to carry essentials effortlessly across sangeet, haldi, and reception evenings.",
+        "price": Decimal("11500.00"),
+        "discount_price": Decimal("9900.00"),
+        "is_featured": False,
+        "is_bestseller": False,
+        "is_new_arrival": True,
+        "is_trending": False,
+        "colors": ["Mustard Saffron", "Cobalt Sapphire"],
+        "sizes": ["Free Size"],
+        "stock": 14,
+        "images": [
+            "/images/catalog/accessories-potlis.jpg",
+        ],
+    },
+    # --- WEDDING JEWELLERY (2) ---
+    {
+        "category": "wedding-jewellery",
+        "name": "Rajwada Kundan & Polki Bridal Choker Set",
+        "slug": "rajwada-kundan-polki-bridal-choker-set",
+        "sku": "VC-JWL-013",
+        "designer_name": "Jaipur Heritage Jewels",
+        "occasion": "Bridal",
+        "fabric": "22K Gold Plated Silver",
+        "embroidery_type": "Meenakari & Polki",
+        "short_description": "Handcrafted Rajasthani polki & Basra-pearl choker with emerald drop.",
+        "description": "Crafted by fourth-generation Jaipur jadau artisans using uncut polki stones, emerald drop, and reverse meenakari enamel.",
+        "price": Decimal("28500.00"),
+        "discount_price": Decimal("24900.00"),
+        "is_featured": True,
+        "is_bestseller": True,
+        "is_new_arrival": True,
+        "is_trending": True,
+        "colors": ["Champagne Gold", "Emerald Green"],
+        "sizes": ["Free Size"],
+        "stock": 11,
+        "images": [
+            "/images/catalog/jewellery-kundan-choker.jpg",
+        ],
+    },
+    {
+        "category": "wedding-jewellery",
+        "name": "Jodha Sapphire & Crystal Cocktail Earrings",
+        "slug": "jodha-pearl-emerald-layered-rani-haar",
+        "sku": "VC-JWL-040",
+        "designer_name": "Jaipur Heritage Jewels",
+        "occasion": "Cocktail",
+        "fabric": "925 Silver & Crystal",
+        "embroidery_type": "Hand-Set Crystal",
+        "short_description": "Statement sapphire drop earrings framed in baguettes and pear-cut crystals.",
+        "description": "Pairs majestically with reception gowns and cocktail sarees for luminous evening sparkle.",
+        "price": Decimal("24000.00"),
+        "discount_price": Decimal("21500.00"),
+        "is_featured": False,
+        "is_bestseller": True,
+        "is_new_arrival": True,
+        "is_trending": False,
+        "colors": ["Cobalt Sapphire", "Ivory Pearl"],
+        "sizes": ["Free Size"],
+        "stock": 9,
+        "images": [
+            "/images/catalog/jewellery-sapphire-earrings.jpg",
+            "/images/catalog/jewellery-kundan-choker.jpg",
+        ],
+    },
+]
+
+
+def seed_database(db: Session) -> dict[str, int]:
+    """Idempotently populate initial Vivaah Couture roles, users, catalog, coupons, and reviews."""
+    # 1. Roles
+    roles_map: dict[str, Role] = {}
+    for role_name, desc in [
+        ("customer", "Registered luxury storefront shopper"),
+        ("admin", "Vivaah Couture store administrator"),
+    ]:
+        role = db.scalar(select(Role).where(Role.name == role_name))
+        if not role:
+            role = Role(name=role_name, description=desc)
+            db.add(role)
+            db.flush()
+        roles_map[role_name] = role
+
+    # 2. Users
+    admin_user = db.scalar(select(User).where(User.email == "admin@vivaahcouture.in"))
+    if not admin_user:
+        admin_user = User(
+            role_id=roles_map["admin"].id,
+            email="admin@vivaahcouture.in",
+            full_name="Meera Kapoor (Atelier Director)",
+            phone="+91-9820112233",
+            password_hash=hash_password("VivaahAdmin#2026"),
+            is_active=True,
+            is_verified=True,
+        )
+        db.add(admin_user)
+        db.flush()
+
+    customer_user = db.scalar(select(User).where(User.email == "ananya@vivaahcouture.in"))
+    if not customer_user:
+        customer_user = User(
+            role_id=roles_map["customer"].id,
+            email="ananya@vivaahcouture.in",
+            full_name="Ananya Sharma",
+            phone="+91-9811223344",
+            password_hash=hash_password("VivaahBride#2026"),
+            is_active=True,
+            is_verified=True,
+        )
+        db.add(customer_user)
+        db.flush()
+        db.add(
+            Address(
+                user_id=customer_user.id,
+                label="Home",
+                recipient_name="Ananya Sharma",
+                phone="+91-9811223344",
+                line1="402, Heritage Residency, Pali Hill",
+                line2="Bandra West",
+                city="Mumbai",
+                state="Maharashtra",
+                postal_code="400050",
+                country="India",
+                address_type="both",
+                is_default=True,
+            )
+        )
+
+    # 3. Categories
+    category_map: dict[str, Category] = {}
+    for idx, (name, slug, desc, image_url) in enumerate(CATEGORIES_DATA, start=1):
+        cat = db.scalar(select(Category).where(Category.slug == slug))
+        if not cat:
+            cat = Category(
+                name=name,
+                slug=slug,
+                description=desc,
+                image_url=image_url,
+                display_order=idx,
+                is_active=True,
+            )
+            db.add(cat)
+            db.flush()
+        else:
+            cat.image_url = image_url
+        category_map[slug] = cat
+
+    # 4. Sizes & Colors
+    size_map: dict[str, Size] = {}
+    for name, code, sort_order in SIZES_DATA:
+        size = db.scalar(select(Size).where(Size.name == name))
+        if not size:
+            size = Size(name=name, code=code, sort_order=sort_order)
+            db.add(size)
+            db.flush()
+        size_map[name] = size
+
+    color_map: dict[str, Color] = {}
+    for name, hex_code in COLORS_DATA:
+        color = db.scalar(select(Color).where(Color.name == name))
+        if not color:
+            color = Color(name=name, hex_code=hex_code)
+            db.add(color)
+            db.flush()
+        color_map[name] = color
+
+    # 5. Products, Images, Variants & Inventory
+    products_created = 0
+    seeded_products: list[Product] = []
+    for item in PRODUCTS_DATA:
+        product = db.scalar(select(Product).where(Product.slug == item["slug"]))
+        if not product:
+            product = Product(
+                category_id=category_map[item["category"]].id,
+                name=item["name"],
+                slug=item["slug"],
+                sku=item["sku"],
+                designer_name=item["designer_name"],
+                occasion=item["occasion"],
+                fabric=item["fabric"],
+                embroidery_type=item["embroidery_type"],
+                short_description=item["short_description"],
+                description=item["description"],
+                price=item["price"],
+                discount_price=item["discount_price"],
+                is_featured=item["is_featured"],
+                is_bestseller=item["is_bestseller"],
+                is_new_arrival=item["is_new_arrival"],
+                is_trending=item["is_trending"],
+                is_customizable=True,
+                is_active=True,
+                rating_avg=Decimal("4.90"),
+                rating_count=1,
+                view_count=45,
+            )
+            db.add(product)
+            db.flush()
+            products_created += 1
+
+            for img_idx, url in enumerate(item["images"]):
+                db.add(
+                    ProductImage(
+                        product_id=product.id,
+                        image_url=url,
+                        alt_text=f"{item['name']} view {img_idx + 1}",
+                        is_primary=(img_idx == 0),
+                        sort_order=img_idx,
+                    )
+                )
+
+            for color_name in item["colors"]:
+                for size_name in item["sizes"]:
+                    color_obj = color_map[color_name]
+                    size_obj = size_map[size_name]
+                    variant_sku = f"{item['sku']}-C{color_obj.id}-{size_obj.code}"
+                    variant = ProductVariant(
+                        product_id=product.id,
+                        size_id=size_obj.id,
+                        color_id=color_obj.id,
+                        sku=variant_sku,
+                        additional_price=Decimal("0.00"),
+                        is_active=True,
+                    )
+                    db.add(variant)
+                    db.flush()
+                    db.add(
+                        Inventory(
+                            variant_id=variant.id,
+                            quantity=item["stock"],
+                            reserved_quantity=0,
+                            low_stock_threshold=3,
+                        )
+                    )
+
+            db.add(
+                Review(
+                    product_id=product.id,
+                    user_id=customer_user.id,
+                    rating=5,
+                    title="Exquisite craftsmanship and royal drape",
+                    comment="The embroidery and custom blouse fit exceeded expectations. Truly heirloom quality.",
+                    is_verified_purchase=True,
+                )
+            )
+        seeded_products.append(product)
+
+    # 6. Coupons
+    for code, desc, dtype, dval, min_amt, max_disc in [
+        ("VIVAAH10", "10% Bridal Privilege Offer", "percentage", Decimal("10.00"), Decimal("20000.00"), Decimal("15000.00")),
+        ("BRIDAL5000", "Flat ₹5,000 Off Bridal Orders", "fixed", Decimal("5000.00"), Decimal("45000.00"), None),
+    ]:
+        if not db.scalar(select(Coupon).where(Coupon.code == code)):
+            db.add(
+                Coupon(
+                    code=code,
+                    description=desc,
+                    discount_type=dtype,
+                    discount_value=dval,
+                    min_order_amount=min_amt,
+                    max_discount_amount=max_disc,
+                    is_active=True,
+                )
+            )
+
+    # 7. Cross-sell Recommendations (Bridal Lehengas -> Jewellery & Potli)
+    if len(seeded_products) >= 13:
+        main_lehenga = seeded_products[0]
+        potli = next((p for p in seeded_products if p.sku == "VC-ACC-012"), seeded_products[-1])
+        jewellery = next((p for p in seeded_products if p.sku == "VC-JWL-013"), seeded_products[-2])
+        for target, rtype, score in [
+            (potli, "frequently_bought_together", Decimal("0.9600")),
+            (jewellery, "frequently_bought_together", Decimal("0.9800")),
+            (seeded_products[1], "related", Decimal("0.9200")),
+        ]:
+            exists = db.scalar(
+                select(ProductRecommendation).where(
+                    ProductRecommendation.product_id == main_lehenga.id,
+                    ProductRecommendation.recommended_product_id == target.id,
+                    ProductRecommendation.relation_type == rtype,
+                )
+            )
+            if not exists:
+                db.add(
+                    ProductRecommendation(
+                        product_id=main_lehenga.id,
+                        recommended_product_id=target.id,
+                        relation_type=rtype,
+                        score=score,
+                    )
+                )
+
+    db.commit()
+    return {"categories": len(category_map), "products_created": products_created}
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO)
+    db = SessionLocal()
+    try:
+        summary = seed_database(db)
+        logger.info("Vivaah Couture seed complete: %s", summary)
+    finally:
+        db.close()
+
+
+if __name__ == "__main__":
+    main()
